@@ -29,11 +29,20 @@ kakeibo-app/
 └── compose.yaml
 ```
 
+## ドキュメント
+
+| ドキュメント | 内容 |
+|---|---|
+| [API設計書](docs/api-design.md) | バックエンドAPIのリソース・エンドポイント・データ形式・エラー |
+| [画面設計書](docs/screen-design.md) | 画面一覧・画面遷移・各画面の表示と操作・コンポーネント |
+| [GitHub運用ルール](docs/github-workflow.md) | ブランチ・Issue・コミット・プルリクエスト・レビューのルール |
+| [AGENTS.md](AGENTS.md) | AIエージェント（Claude・Codex）向けの共通ルール |
+
 ## 開発の進め方
 
 - 作業はIssueを作成してから、Issueごとにブランチを切って進めます。
 - 通常の変更は `develop` 向けのプルリクエストを作成し、AIのレビューと指摘への対応を経て、人間が内容を確認・判断してからマージします。
-- 運用ルールの詳細は [docs/github-workflow.md](docs/github-workflow.md)、AIエージェント向けのルールは [AGENTS.md](AGENTS.md) にまとめています。
+- 運用ルールの詳細と、AIエージェント向けのルールは、「ドキュメント」の節にまとめています。
 
 ### 使用している生成AI
 
