@@ -6,6 +6,9 @@ node_modules/
 dist/
 build/
 
+# Prismaの生成物
+api/src/generated/
+
 # 環境変数（パスワードなどが入るのでGitHubに上げない）
 .env
 .env.*

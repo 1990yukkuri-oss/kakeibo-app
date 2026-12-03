@@ -1,6 +1,6 @@
 import pg from "pg";
 import type { Client } from "pg";
-import { getDatabaseUrl } from "../config.js";
+import { getDatabaseUrl, getSafeErrorMessage } from "../config.js";
 
 async function main(): Promise<void> {
   let client: Client | undefined;
@@ -14,8 +14,8 @@ async function main(): Promise<void> {
       statement_timeout: 5000
     });
 
-    client.on("error", () => {
-      console.error("DBとの接続でエラーが発生しました。");
+    client.on("error", (error) => {
+      console.error("DBとの接続でエラーが発生しました。", getSafeErrorMessage(error));
       process.exitCode = 1;
     });
 
@@ -30,17 +30,18 @@ async function main(): Promise<void> {
     }
 
     succeeded = true;
-  } catch {
+  } catch (error) {
     console.error(
-      "DB接続確認に失敗しました。DBの起動状態と接続設定を確認してください。"
+      "DB接続確認に失敗しました。DBの起動状態と接続設定を確認してください。",
+      getSafeErrorMessage(error)
     );
     process.exitCode = 1;
   } finally {
     if (client) {
       try {
         await client.end();
-      } catch {
-        console.error("DB接続の終了処理に失敗しました。");
+      } catch (error) {
+        console.error("DB接続の終了処理に失敗しました。", getSafeErrorMessage(error));
         process.exitCode = 1;
       }
     }

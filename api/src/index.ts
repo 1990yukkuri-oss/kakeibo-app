@@ -1,12 +1,12 @@
 import express from "express";
-import { getPort } from "./config.js";
+import { getPort, getSafeErrorMessage } from "./config.js";
 
 let port: number;
 
 try {
   port = getPort();
-} catch {
-  console.error("APIを起動できません。PORTの設定を確認してください。");
+} catch (error) {
+  console.error("APIを起動できません。", getSafeErrorMessage(error));
   process.exit(1);
 }
 
@@ -22,12 +22,17 @@ app.use((_request, response) => {
   });
 });
 
-const server = app.listen(port, "0.0.0.0", () => {
+const server = app.listen(port, "0.0.0.0", (error?: Error) => {
+  if (error) {
+    console.error("APIを起動できません。", getSafeErrorMessage(error));
+    process.exit(1);
+  }
+
   console.log(`APIがポート${port}で起動しました。`);
 });
 
-server.on("error", () => {
-  console.error("APIサーバーでエラーが発生しました。");
+server.on("error", (error) => {
+  console.error("APIサーバーでエラーが発生しました。", getSafeErrorMessage(error));
   process.exit(1);
 });
 
@@ -53,7 +58,7 @@ function shutdown(): void {
     clearTimeout(timeout);
 
     if (error) {
-      console.error("APIの停止中にエラーが発生しました。");
+      console.error("APIの停止中にエラーが発生しました。", getSafeErrorMessage(error));
       process.exit(1);
     }
 
