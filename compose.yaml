@@ -1,0 +1,39 @@
+services:
+  api:
+    build:
+      context: ./api
+    init: true
+    environment:
+      NODE_ENV: development
+      PORT: "${PORT:?PORTを設定してください}"
+      DATABASE_URL: "${DATABASE_URL:?DATABASE_URLを設定してください}"
+    ports:
+      - "127.0.0.1:${PORT:?PORTを設定してください}:${PORT:?PORTを設定してください}"
+    volumes:
+      - type: bind
+        source: ./api/src
+        target: /app/src
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 10s
+
+  db:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DBを設定してください}"
+      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USERを設定してください}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}"
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  db_data:

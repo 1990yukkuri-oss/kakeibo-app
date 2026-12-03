@@ -55,4 +55,222 @@ kakeibo-app/
 
 ## 起動方法
 
-準備中です。
+### 現時点で起動できるもの
+
+Docker ComposeでAPIとPostgreSQLを起動できます。
+
+- API：`http://localhost:4000`
+- DB：Compose内の`db:5432`。Windows側にはポートを公開しません。
+- フロントエンド・業務API・テーブル・初期データは未実装です。
+- Prismaはパッケージ導入と最小設定までです。Prisma Clientの生成・利用は後続で対応します。
+
+### 必要な環境
+
+- Windows
+- VS Code
+- Docker Desktop（Linuxコンテナを使用）
+- Docker Compose
+
+Node.jsとnpmはDocker内で使用するため、Windows側へのインストールは不要です。
+
+採用バージョンは次のとおりです。
+
+| 対象 | バージョン |
+|---|---|
+| Node.js | 24.23.0 |
+| npm | 11.21.3 |
+| PostgreSQL | 18.7 |
+| Prisma CLI・Clientパッケージ | 7.10.1 |
+| TypeScript | 5.9.3 |
+
+以下のコマンドは、リポジトリ直下をカレントディレクトリとするPowerShellで実行します。
+
+### 環境変数の準備
+
+VS Codeで、リポジトリ直下の`.env.example`をコピーし、同じ場所に`.env`として保存します。
+`api/`の中ではなく、`compose.yaml`と同じ階層に置いてください。
+
+| 変数 | 設定内容 |
+|---|---|
+| `PORT` | `4000` |
+| `POSTGRES_DB` | ローカル開発用DB名 |
+| `POSTGRES_USER` | ローカル開発用DBユーザー名 |
+| `POSTGRES_PASSWORD` | ご自身で決めたローカル開発用パスワード |
+| `DATABASE_URL` | 上記と同じDB名・ユーザー・パスワードを使う接続URL。接続先は`db:5432` |
+
+設定例のダミーパスワードは変更してください。
+パスワードなどにURLの予約文字を使う場合は、`DATABASE_URL`内ではURLエンコードします。
+
+`.env`はGit管理対象外です。内容をコミットしたり、チャットやログに貼り付けたりしないでください。
+
+設定値を表示せずにComposeの構成を確認できます。
+
+```powershell
+docker compose --env-file .env config --quiet
+```
+
+何も表示されずに終了すれば、構成の確認は成功です。
+
+### API・DBのビルドと起動
+
+Docker Desktopを起動してから、APIイメージをビルドします。
+この処理で、`api/package-lock.json`に従って依存パッケージをインストールします。
+
+```powershell
+docker compose --env-file .env build api
+```
+
+APIとDBをバックグラウンドで起動します。
+
+```powershell
+docker compose --env-file .env up -d api db
+```
+
+DBのヘルスチェックが成功してからAPIを起動します。
+初回はPostgreSQLイメージのダウンロードとDBの初期化も行います。
+
+### 起動状態とHTTP接続の確認
+
+コンテナの状態を確認します。
+
+```powershell
+docker compose --env-file .env ps
+```
+
+DBがhealthy、APIが起動状態になっていることを確認します。
+
+Windows側からAPIに接続します。
+
+```powershell
+curl.exe --include --max-time 10 http://localhost:4000/
+```
+
+現時点では業務APIが未実装のため、HTTPステータス404と、`error.code`が`NOT_FOUND`のJSONが返れば正常です。
+
+### DB接続の確認
+
+APIコンテナからDBへ接続し、テーブルを使用しない`SELECT 1`を実行します。
+データの作成・変更は行いません。
+
+```powershell
+docker compose --env-file .env exec api npm run db:check
+```
+
+成功時は「DB接続確認に成功しました。」と表示されます。
+失敗時は一般的なエラーメッセージを表示し、非0で終了します。
+
+終了コードは、ほかの外部コマンドを実行する前に確認してください。
+
+```powershell
+"終了コード: $LASTEXITCODE"
+```
+
+`0`なら成功、非0なら失敗です。
+
+### ソース変更とホットリロード
+
+`api/src/`内のTypeScriptファイルをVS Codeで変更・保存すると、nodemonが約1秒間隔のポーリングで変更を検知し、APIプロセスを再起動します。
+ソース変更のたびにイメージを再ビルドする必要はありません。
+
+再起動の記録はAPIのログで確認できます。
+
+```powershell
+docker compose --env-file .env logs --tail 30 api
+```
+
+`package.json`、ロックファイル、Dockerfile、TypeScript・nodemon・Prismaの設定など、`src/`以外の変更にはAPIイメージの再ビルドが必要です。
+
+### 型チェックとビルド
+
+コンテナ内で型チェックします。
+
+```powershell
+docker compose --env-file .env exec api npm run typecheck
+```
+
+コンテナ内でJavaScriptへビルドします。
+
+```powershell
+docker compose --env-file .env exec api npm run build
+```
+
+生成先はコンテナ内の`/app/dist`です。Windows側のソースフォルダには出力しません。
+
+Windows側には`node_modules`を作らない構成のため、VS Codeで型補完や型解決に制限が出る場合があります。
+現時点ではコンテナ内の型チェックを正式な確認方法とし、エディタとの連携は別Issueで扱います。
+
+### Prismaの導入確認
+
+Prisma CLIのバージョンと設定の読み込みを確認します。
+
+```powershell
+docker compose --env-file .env exec api npm run prisma:version
+```
+
+`prisma.config.ts`と`prisma/schema.prisma`が読み込まれ、CLIとClientパッケージのバージョンが表示されます。
+このコマンドではClient生成やDBの変更は行いません。
+
+### 停止と再起動
+
+API・DBのコンテナとComposeのネットワークを削除して停止します。
+DBの名前付きボリュームは残ります。
+
+```powershell
+docker compose --env-file .env down
+```
+
+再び起動する場合は、次を実行します。
+
+```powershell
+docker compose --env-file .env up -d api db
+```
+
+通常の停止では、ボリュームを削除する`--volumes`や`-v`を付けないでください。
+
+### 依存パッケージを追加・更新する場合
+
+依存パッケージの変更は事前承認を得てから行います。
+承認済みの内容を`api/package.json`へ反映した後、次の一時コンテナでインストールします。
+ロックファイルを初めて生成する場合も、同じ方法を使用します。
+
+```powershell
+docker run --rm `
+  --mount "type=bind,source=$($PWD.Path)\api,target=/app" `
+  --mount "type=volume,target=/app/node_modules" `
+  --workdir /app `
+  --env PRISMA_SKIP_POSTINSTALL_GENERATE=true `
+  node:24.23.0-bookworm `
+  npm install --include=dev
+```
+
+`package-lock.json`はWindows側の`api/`に保存されます。
+`node_modules`は一時ボリューム内に置き、コンテナ終了時に削除します。
+
+監査結果とインストール時スクリプトの警告を確認してください。
+`allowScripts`は必要なパッケージ・バージョンだけを許可し、`overrides`の変更も影響を確認してから行います。
+Prisma Clientの自動生成は、上記の環境変数で抑制しています。
+
+変更後はAPIイメージを再ビルドし、コンテナへ反映します。
+
+```powershell
+docker compose --env-file .env build api
+```
+
+```powershell
+docker compose --env-file .env up -d api db
+```
+
+### よくある問題
+
+| 状況 | 確認すること |
+|---|---|
+| `.env`が見つからない | ファイル名と保存場所を確認する。リポジトリ直下に置く |
+| `PORT`などが未設定と表示される | `.env`の変数名と設定漏れを、ご自身のエディタで確認する |
+| 4000番ポートを使用できない | 同じポートを使用している別のアプリやコンテナがないか確認する |
+| ソース変更が反映されない | `api/src/`内のファイルを変更しているか、APIログに再起動の記録があるか確認する |
+| DB接続確認に失敗する | DBの起動状態と、`DATABASE_URL`・`POSTGRES_*`の対応を確認する |
+| 設定・依存の変更が反映されない | APIイメージを再ビルドし、起動コマンドでコンテナへ反映する |
+
+`POSTGRES_*`はDBの初期化に使う設定です。
+既存のDBボリュームがある場合、`.env`の値を変更しただけではDB内のユーザー情報などは更新されません。
+接続できない場合も、ボリュームを削除せず、原因を確認してください。
