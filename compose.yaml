@@ -1,4 +1,19 @@
 services:
+  frontend:
+    build:
+      context: ./frontend
+    init: true
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+      NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URLを設定してください}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - type: bind
+        source: ./frontend/src
+        target: /app/src
+    stop_grace_period: 10s
   api:
     build:
       context: ./api
