@@ -57,11 +57,12 @@ kakeibo-app/
 
 ### 現時点で起動できるもの
 
-Docker ComposeでAPIとPostgreSQLを起動できます。
+Docker Composeで、フロントエンド・API・PostgreSQLを起動できます。
 
+- フロントエンド：`http://localhost:3000`。現時点では最小のトップページだけを表示します。
 - API：`http://localhost:4000`
 - DB：Compose内の`db:5432`。Windows側にはポートを公開しません。
-- フロントエンド・業務API・テーブル・初期データは未実装です。
+- 画面（一覧・詳細・登録など）・業務API・テーブル・初期データは未実装です。
 - Prismaはパッケージ導入と最小設定までです。Prisma Clientの生成・利用は後続で対応します。
 
 ### 必要な環境
@@ -82,6 +83,7 @@ Node.jsとnpmはDocker内で使用するため、Windows側へのインストー
 | PostgreSQL | 18.7 |
 | Prisma CLI・Clientパッケージ | 7.10.1 |
 | TypeScript | 5.9.3 |
+| Next.js | 16.5.0 |
 
 以下のコマンドは、リポジトリ直下をカレントディレクトリとするPowerShellで実行します。
 
@@ -97,6 +99,7 @@ VS Codeで、リポジトリ直下の`.env.example`をコピーし、同じ場�
 | `POSTGRES_USER` | ローカル開発用DBユーザー名 |
 | `POSTGRES_PASSWORD` | ご自身で決めたローカル開発用パスワード |
 | `DATABASE_URL` | 上記と同じDB名・ユーザー・パスワードを使う接続URL。接続先は`db:5432` |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:4000/api/v1`。ブラウザ（フロントエンド）からAPIへの接続先 |
 
 設定例のダミーパスワードは変更してください。
 パスワードなどにURLの予約文字を使う場合は、`DATABASE_URL`内ではURLエンコードします。
@@ -111,19 +114,19 @@ docker compose --env-file .env config --quiet
 
 何も表示されずに終了すれば、構成の確認は成功です。
 
-### API・DBのビルドと起動
+### ビルドと起動
 
-Docker Desktopを起動してから、APIイメージをビルドします。
-この処理で、`api/package-lock.json`に従って依存パッケージをインストールします。
+Docker Desktopを起動してから、フロントエンドとAPIのイメージをビルドします。
+この処理で、`frontend/package-lock.json`と`api/package-lock.json`に従って依存パッケージをインストールします。
 
 ```powershell
-docker compose --env-file .env build api
+docker compose --env-file .env build
 ```
 
-APIとDBをバックグラウンドで起動します。
+フロントエンド・API・DBをバックグラウンドで起動します。
 
 ```powershell
-docker compose --env-file .env up -d api db
+docker compose --env-file .env up -d
 ```
 
 DBのヘルスチェックが成功してからAPIを起動します。
@@ -137,7 +140,7 @@ DBのヘルスチェックが成功してからAPIを起動します。
 docker compose --env-file .env ps
 ```
 
-DBがhealthy、APIが起動状態になっていることを確認します。
+DBがhealthy、APIとフロントエンドが起動状態になっていることを確認します。
 
 Windows側からAPIに接続します。
 
@@ -146,6 +149,20 @@ curl.exe --include --max-time 10 http://localhost:4000/
 ```
 
 現時点では業務APIが未実装のため、HTTPステータス404と、`error.code`が`NOT_FOUND`のJSONが返れば正常です。
+
+### フロントエンドの表示の確認
+
+ブラウザで`http://localhost:3000`を開きます。
+「家計簿」の見出しと説明文が表示されれば正常です。
+最初の表示は、ページの組み立てに少し時間がかかります。
+
+開発サーバーの状態は、フロントエンドのログで確認できます。
+
+```powershell
+docker compose --env-file .env logs --tail 30 frontend
+```
+
+`Ready`と表示されていれば、開発サーバーは起動しています。
 
 ### DB接続の確認
 
@@ -180,9 +197,19 @@ docker compose --env-file .env logs --tail 30 api
 
 `package.json`、ロックファイル、Dockerfile、TypeScript・nodemon・Prismaの設定など、`src/`以外の変更にはAPIイメージの再ビルドが必要です。
 
-### 型チェックとビルド
+`frontend/src/`内のファイルを変更・保存すると、開発サーバーがポーリングで変更を検知し、ブラウザの表示に反映します。
+Next.js 16の標準の開発サーバー（Turbopack）は、DockerとWindowsの組み合わせでファイルの変更を検知できないため、開発サーバーは`--webpack`と`WATCHPACK_POLLING=true`で起動しています。
+本番用のビルドは、標準のTurbopackで行います。
 
-コンテナ内で型チェックします。
+`package.json`、ロックファイル、Dockerfile、Next.js・TypeScript・ESLint・PostCSSの設定など、`frontend/src/`以外の変更には、フロントエンドのイメージの再ビルドが必要です。
+
+```powershell
+docker compose --env-file .env up -d --build frontend
+```
+
+### 型チェック・Lint・ビルド
+
+APIのコンテナ内で型チェックします。
 
 ```powershell
 docker compose --env-file .env exec api npm run typecheck
@@ -195,6 +222,23 @@ docker compose --env-file .env exec api npm run build
 ```
 
 生成先はコンテナ内の`/app/dist`です。Windows側のソースフォルダには出力しません。
+
+フロントエンドの型チェックとLintは、起動中のコンテナで実行します。
+型チェックでは、Next.jsが作る型定義（`next typegen`）を先に生成してから確認します。
+
+```powershell
+docker compose --env-file .env exec frontend npm run typecheck
+```
+
+```powershell
+docker compose --env-file .env exec frontend npm run lint
+```
+
+フロントエンドのビルドは、起動中の開発サーバーと生成物のフォルダ（`.next`）を取り合わないように、一時コンテナで実行します。
+
+```powershell
+docker compose --env-file .env run --rm frontend npm run build
+```
 
 Windows側には`node_modules`を作らない構成のため、VS Codeで型補完や型解決に制限が出る場合があります。
 現時点ではコンテナ内の型チェックを正式な確認方法とし、エディタとの連携は別Issueで扱います。
@@ -212,7 +256,7 @@ docker compose --env-file .env exec api npm run prisma:version
 
 ### 停止と再起動
 
-API・DBのコンテナとComposeのネットワークを削除して停止します。
+フロントエンド・API・DBのコンテナとComposeのネットワークを削除して停止します。
 DBの名前付きボリュームは残ります。
 
 ```powershell
@@ -222,7 +266,7 @@ docker compose --env-file .env down
 再び起動する場合は、次を実行します。
 
 ```powershell
-docker compose --env-file .env up -d api db
+docker compose --env-file .env up -d
 ```
 
 通常の停止では、ボリュームを削除する`--volumes`や`-v`を付けないでください。
@@ -253,11 +297,29 @@ Prisma Clientの自動生成は、上記の環境変数で抑制しています�
 変更後はAPIイメージを再ビルドし、コンテナへ反映します。
 
 ```powershell
-docker compose --env-file .env build api
+docker compose --env-file .env up -d --build api
 ```
 
+フロントエンドの依存パッケージは、`frontend/package.json`へ反映した後、次の一時コンテナでインストールします。
+
 ```powershell
-docker compose --env-file .env up -d api db
+docker run --rm `
+  --mount "type=bind,source=$($PWD.Path)\frontend,target=/app" `
+  --mount "type=volume,target=/app/node_modules" `
+  --workdir /app `
+  --env NEXT_TELEMETRY_DISABLED=1 `
+  node:24.23.0-bookworm `
+  npm install --include=dev
+```
+
+`package-lock.json`はWindows側の`frontend/`に保存されます。
+フロントエンドでは、Next.jsのESLint設定が使うプラグインの一部がESLint 10への対応を表示していないため、`npm warn ERESOLVE`の警告が出ます。
+ESLint 10でこれらのプラグインが動作することは確認済みです。
+
+変更後はフロントエンドのイメージを再ビルドし、コンテナへ反映します。
+
+```powershell
+docker compose --env-file .env up -d --build frontend
 ```
 
 ### よくある問題
@@ -266,10 +328,12 @@ docker compose --env-file .env up -d api db
 |---|---|
 | `.env`が見つからない | ファイル名と保存場所を確認する。リポジトリ直下に置く |
 | `PORT`などが未設定と表示される | `.env`の変数名と設定漏れを、ご自身のエディタで確認する |
-| 4000番ポートを使用できない | 同じポートを使用している別のアプリやコンテナがないか確認する |
-| ソース変更が反映されない | `api/src/`内のファイルを変更しているか、APIログに再起動の記録があるか確認する |
+| 3000番・4000番ポートを使用できない | 同じポートを使用している別のアプリやコンテナがないか確認する |
+| APIのソース変更が反映されない | `api/src/`内のファイルを変更しているか、APIログに再起動の記録があるか確認する |
+| 画面の変更が反映されない | `frontend/src/`内のファイルを変更しているか、フロントエンドのログに再読み込みの記録があるか確認する |
+| `NEXT_PUBLIC_API_BASE_URL`が未設定と表示される | `.env.example`に追加された変数が、`.env`にもあるか確認する |
 | DB接続確認に失敗する | DBの起動状態と、`DATABASE_URL`・`POSTGRES_*`の対応を確認する |
-| 設定・依存の変更が反映されない | APIイメージを再ビルドし、起動コマンドでコンテナへ反映する |
+| 設定・依存の変更が反映されない | 変更したサービスのイメージを再ビルドし、起動コマンドでコンテナへ反映する |
 
 `POSTGRES_*`はDBの初期化に使う設定です。
 既存のDBボリュームがある場合、`.env`の値を変更しただけではDB内のユーザー情報などは更新されません。
