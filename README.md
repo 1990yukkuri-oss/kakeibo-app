@@ -122,6 +122,9 @@ docker compose --env-file .env config --quiet
 VS Codeで型の情報・補完・ESLintの警告を表示できるように、Windows側にもエディタ用の`node_modules`を作ります。
 Windows側の`node_modules`はエディタの表示にだけ使い、コンテナやDockerイメージには入りません。
 
+VS Codeでは、「ファイル」→「フォルダーを開く」で`kakeibo-app`フォルダ自体を開きます。
+親のフォルダを開くと、`.vscode/`の設定（おすすめの拡張機能・共通設定）が読み込まれません。
+
 まず、Node.js 24.23.0を公式のインストーラーで入れます。
 コンテナと同じバージョンにそろえるため、`https://nodejs.org/dist/v24.23.0/` から `node-v24.23.0-x64.msi`（ARM版のWindowsでは `node-v24.23.0-arm64.msi`）をダウンロードします。
 インストール中の「Tools for Native Modules」は選択しません。
