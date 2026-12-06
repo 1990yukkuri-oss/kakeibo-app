@@ -71,8 +71,10 @@ Docker Composeで、フロントエンド・API・PostgreSQLを起動できま�
 - VS Code
 - Docker Desktop（Linuxコンテナを使用）
 - Docker Compose
+- Node.js 24.23.0（VS Codeで型の情報を表示するためのエディタ用。「エディタ（VS Code）の準備」を参照）
 
-Node.jsとnpmはDocker内で使用するため、Windows側へのインストールは不要です。
+アプリはDockerのコンテナの中のNode.jsで動かします。
+Windows側のNode.jsは、VS Code用の`node_modules`を作るときだけ使います。
 
 採用バージョンは次のとおりです。
 
@@ -113,6 +115,50 @@ docker compose --env-file .env config --quiet
 ```
 
 何も表示されずに終了すれば、構成の確認は成功です。
+
+### エディタ（VS Code）の準備
+
+アプリはDockerのコンテナで動かすため、依存パッケージ（`node_modules`）はコンテナの中にあります。
+VS Codeで型の情報・補完・ESLintの警告を表示できるように、Windows側にもエディタ用の`node_modules`を作ります。
+Windows側の`node_modules`はエディタの表示にだけ使い、コンテナやDockerイメージには入りません。
+
+まず、Node.js 24.23.0を公式のインストーラーで入れます。
+コンテナと同じバージョンにそろえるため、`https://nodejs.org/dist/v24.23.0/` から `node-v24.23.0-x64.msi`（ARM版のWindowsでは `node-v24.23.0-arm64.msi`）をダウンロードします。
+インストール中の「Tools for Native Modules」は選択しません。
+
+インストール後にVS Codeを開き直し、バージョンを確認します。
+
+```powershell
+node -v
+npm -v
+```
+
+`v24.23.0`と`11.21.3`が表示されれば正常です。
+
+次に、ロックファイルどおりに、エディタ用の`node_modules`を作ります。
+`api/`では、コンテナと同じくPrisma Clientの自動生成を止めています。
+
+```powershell
+$env:PRISMA_SKIP_POSTINSTALL_GENERATE = "true"
+$env:NEXT_TELEMETRY_DISABLED = "1"
+
+Push-Location api
+npm ci
+Pop-Location
+
+Push-Location frontend
+npm ci
+Pop-Location
+
+Remove-Item Env:PRISMA_SKIP_POSTINSTALL_GENERATE
+```
+
+Windows側のnpmは、この`npm ci`にだけ使います。
+依存パッケージの追加・更新とロックファイルの作成は、コンテナで行います（「依存パッケージを追加・更新する場合」を参照）。
+
+最後に、VS Codeの拡張機能の画面で`@recommended`と検索し、表示された拡張機能（ESLint・Tailwind CSS IntelliSense・Prisma）を入れます。
+おすすめの拡張機能の一覧は`.vscode/extensions.json`、リポジトリ共通の設定は`.vscode/settings.json`にあります。
+入れたら、`Ctrl + Shift + P`で「Reload Window」を実行して、VS Codeを読み込み直します。
 
 ### ビルドと起動
 
@@ -240,8 +286,8 @@ docker compose --env-file .env exec frontend npm run lint
 docker compose --env-file .env run --rm frontend npm run build
 ```
 
-Windows側には`node_modules`を作らない構成のため、VS Codeで型補完や型解決に制限が出る場合があります。
-現時点ではコンテナ内の型チェックを正式な確認方法とし、エディタとの連携は別Issueで扱います。
+VS Codeの表示は、Windows側のエディタ用の`node_modules`をもとにしています。
+正式な確認は、上のコマンドで、コンテナの中で型チェック・Lint・ビルドを行います。
 
 ### Prismaの導入確認
 
@@ -322,6 +368,8 @@ ESLint 10でこれらのプラグインが動作することは確認済みで�
 docker compose --env-file .env up -d --build frontend
 ```
 
+依存パッケージを変更したときや、ほかのブランチを取り込んでロックファイルが変わったときは、「エディタ（VS Code）の準備」の`npm ci`をやり直して、エディタ用の`node_modules`をロックファイルに合わせます。
+
 ### よくある問題
 
 | 状況 | 確認すること |
@@ -332,6 +380,8 @@ docker compose --env-file .env up -d --build frontend
 | APIのソース変更が反映されない | `api/src/`内のファイルを変更しているか、APIログに再起動の記録があるか確認する |
 | 画面の変更が反映されない | `frontend/src/`内のファイルを変更しているか、フロントエンドのログに再読み込みの記録があるか確認する |
 | `NEXT_PUBLIC_API_BASE_URL`が未設定と表示される | `.env.example`に追加された変数が、`.env`にもあるか確認する |
+| VS Codeで、問題のないコードに型エラーが表示される | 「エディタ（VS Code）の準備」の`npm ci`を実行したか、ロックファイルが変わったあとにやり直したかを確認する。そのあと、VS Codeを読み込み直す |
+| VS CodeでESLintの警告やTailwind CSSの補完が出ない | おすすめの拡張機能が入っているか、`@recommended`で確認する |
 | DB接続確認に失敗する | DBの起動状態と、`DATABASE_URL`・`POSTGRES_*`の対応を確認する |
 | 設定・依存の変更が反映されない | 変更したサービスのイメージを再ビルドし、起動コマンドでコンテナへ反映する |
 
