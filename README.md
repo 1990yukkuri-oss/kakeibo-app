@@ -140,20 +140,33 @@ npm -v
 
 次に、ロックファイルどおりに、エディタ用の`node_modules`を作ります。
 `api/`では、コンテナと同じくPrisma Clientの自動生成を止めています。
+設定した環境変数は、途中で失敗した場合も含めて、実行前の状態に戻します。
 
 ```powershell
-$env:PRISMA_SKIP_POSTINSTALL_GENERATE = "true"
-$env:NEXT_TELEMETRY_DISABLED = "1"
+$names = "PRISMA_SKIP_POSTINSTALL_GENERATE", "NEXT_TELEMETRY_DISABLED"
+$saved = @{}
+foreach ($name in $names) {
+  $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+}
 
-Push-Location api
-npm ci
-Pop-Location
+try {
+  $env:PRISMA_SKIP_POSTINSTALL_GENERATE = "true"
+  $env:NEXT_TELEMETRY_DISABLED = "1"
 
-Push-Location frontend
-npm ci
-Pop-Location
-
-Remove-Item Env:PRISMA_SKIP_POSTINSTALL_GENERATE
+  foreach ($dir in "api", "frontend") {
+    Push-Location $dir
+    try {
+      npm ci
+      if ($LASTEXITCODE -ne 0) { throw "$dir の npm ci に失敗しました。" }
+    } finally {
+      Pop-Location
+    }
+  }
+} finally {
+  foreach ($name in $names) {
+    [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process")
+  }
+}
 ```
 
 Windows側のnpmは、この`npm ci`にだけ使います。
