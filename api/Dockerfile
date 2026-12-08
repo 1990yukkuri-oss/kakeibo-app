@@ -10,7 +10,7 @@ COPY --chown=node:node package.json package-lock.json ./
 
 RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --include=dev
 
-COPY --chown=node:node tsconfig.json nodemon.json prisma.config.ts ./
+COPY --chown=node:node tsconfig.json tsconfig.typecheck.json nodemon.json prisma.config.ts ./
 COPY --chown=node:node prisma ./prisma
 COPY --chown=node:node src ./src
 
