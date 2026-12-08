@@ -271,19 +271,25 @@ docker compose --env-file .env up -d --build frontend
 
 ### 型チェック・Lint・ビルド
 
-APIのコンテナ内で型チェックします。
+APIのコンテナ内で、`src/**/*.ts`と`prisma.config.ts`を型チェックします。
+`tsconfig.typecheck.json`を使用し、JavaScriptなどのファイルは出力しません。
 
 ```powershell
 docker compose --env-file .env exec api npm run typecheck
 ```
 
-コンテナ内でJavaScriptへビルドします。
+`tsconfig.typecheck.json`・`prisma.config.ts`など、`api/src/`以外の変更を反映するには、APIイメージの再ビルドとコンテナへの反映が必要です（「ソース変更とホットリロード」を参照）。
+
+コンテナ内で、APIコードをJavaScriptへビルドします。
+ビルドには従来どおり`tsconfig.json`を使用し、`prisma.config.ts`はビルド対象に含めません。
+正式な確認では、型チェックとビルドの両方を実行します。
 
 ```powershell
 docker compose --env-file .env exec api npm run build
 ```
 
 生成先はコンテナ内の`/app/dist`です。Windows側のソースフォルダには出力しません。
+`npm start`は、ビルドで生成した`/app/dist/index.js`を起動します。
 
 フロントエンドの型チェックとLintは、起動中のコンテナで実行します。
 型チェックでは、Next.jsが作る型定義（`next typegen`）を先に生成してから確認します。

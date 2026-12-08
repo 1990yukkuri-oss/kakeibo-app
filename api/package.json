@@ -20,7 +20,7 @@
   },
   "scripts": {
     "dev": "nodemon",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --project tsconfig.typecheck.json",
     "build": "tsc",
     "start": "node dist/index.js",
     "db:check": "tsx src/scripts/check-db.ts",
